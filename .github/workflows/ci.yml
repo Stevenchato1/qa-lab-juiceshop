@@ -1,0 +1,53 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    env:
+      BASE_URL: http://localhost:3000
+
+    steps:
+      - name: 1. Traer el código
+        uses: actions/checkout@v4
+
+      - name: 2. Preparar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tests/package-lock.json
+
+      - name: 3. Instalar dependencias
+        working-directory: tests
+        run: npm ci
+
+      - name: 4. Instalar el navegador
+        working-directory: tests
+        run: npx playwright install --with-deps chromium
+
+      - name: 5. Levantar la app
+        run: docker compose up -d
+
+      - name: 6. Esperar a que responda
+        run: |
+          for i in $(seq 1 60); do
+            curl -sf http://localhost:3000/ > /dev/null && exit 0
+            sleep 2
+          done
+          echo "La app no respondió"; exit 1
+
+      - name: 7a. Healthcheck
+        working-directory: tests
+        run: |
+          test -f features/healthcheck.feature
+          npx cucumber-js features/healthcheck.feature
+          
+      
+  
